@@ -13,23 +13,40 @@ constexpr auto accent = 0xff48c7a2;
 
 MainComponent::MainComponent()
 {
-    setLookAndFeel(nullptr);
+    setAudioChannels(2, 2);
+
+    formatManager.registerBasicFormats();
+
     titleLabel.setText("DOC ART STUDIO PRO", juce::dontSendNotification);
     titleLabel.setFont(juce::Font(19.0f, juce::Font::bold));
     titleLabel.setColour(juce::Label::textColourId, juce::Colour(text));
     addAndMakeVisible(titleLabel);
 
-    for (auto* button : { &playButton, &stopButton, &recordButton, &addTrackButton })
+    for (auto* button : { &playButton, &stopButton, &recordButton,
+                          &addTrackButton, &importButton })
     {
         button->setColour(juce::TextButton::buttonColourId, juce::Colour(panelRaised));
         button->setColour(juce::TextButton::textColourOffId, juce::Colour(text));
         addAndMakeVisible(button);
     }
-    playButton.setTooltip("Play (prototype control)");
-    stopButton.setTooltip("Stop (prototype control)");
-    recordButton.setTooltip("Record arm (prototype control)");
-    recordButton.setColour(juce::TextButton::textColourOffId, juce::Colour(0xffff6b72));
+
+    playButton.onClick = [this]
+    {
+        if (! transportSource.isPlaying())
+            transportSource.startPlaying();
+    };
+
+    stopButton.onClick = [this]
+    {
+        transportSource.stop();
+        transportSource.setPosition(0.0);
+    };
+
+    recordButton.setColour(juce::TextButton::textColourOffId,
+                           juce::Colour(0xffff6b72));
+
     addTrackButton.onClick = [this] { addTrack(); };
+    importButton.onClick = [this] { importAudio(); };
 
     timeLabel.setText("00:00:00:00", juce::dontSendNotification);
     timeLabel.setJustificationType(juce::Justification::centred);
@@ -46,65 +63,85 @@ MainComponent::MainComponent()
     trackViewport.setScrollBarsShown(true, false);
     trackViewport.setColour(juce::ScrollBar::thumbColourId, juce::Colour(border));
     addAndMakeVisible(trackViewport);
+
     refreshTrackArea();
+}
+
+MainComponent::~MainComponent()
+{
+    shutdownAudio();
+}
+
+void MainComponent::prepareToPlay(int, double sampleRate)
+{
+    transportSource.prepareToPlay(juce::jmax(256, getDeviceManager()
+                                           .getAudioDeviceSetup()
+                                           .bufferSize),
+                                 sampleRate);
+}
+
+void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& bufferToFill)
+{
+    transportSource.getNextAudioBlock(bufferToFill);
+}
+
+void MainComponent::releaseResources()
+{
+    transportSource.releaseResources();
 }
 
 void MainComponent::paint(juce::Graphics& g)
 {
     g.fillAll(juce::Colour(background));
     const auto area = getLocalBounds();
+
     g.setColour(juce::Colour(panel));
     g.fillRect(0, 60, area.getWidth(), 58);
     g.fillRect(0, 118, 230, area.getHeight() - 268);
     g.fillRect(0, area.getHeight() - 150, area.getWidth(), 150);
 
     g.setColour(juce::Colour(border));
-    g.drawHorizontalLine(59, 0.0f, static_cast<float>(area.getWidth()));
-    g.drawHorizontalLine(117, 0.0f, static_cast<float>(area.getWidth()));
+    g.drawHorizontalLine(59.0f, 0.0f, static_cast<float>(area.getWidth()));
+    g.drawHorizontalLine(117.0f, 0.0f, static_cast<float>(area.getWidth()));
     g.drawHorizontalLine(static_cast<float>(area.getHeight() - 151), 0.0f,
                          static_cast<float>(area.getWidth()));
 
-    const auto timeline = juce::Rectangle<int>(230, 118, area.getWidth() - 230,
-                                                area.getHeight() - 268);
     g.setColour(juce::Colour(0xff19212a));
-    g.fillRect(timeline.removeFromTop(30));
+    g.fillRect(230, 118, area.getWidth() - 230, 30);
+
     g.setColour(juce::Colour(muted));
     g.setFont(12.0f);
     for (int bar = 0; bar < 16; ++bar)
     {
         const int x = 230 + bar * 80;
-        g.drawVerticalLine(x, 148.0f, static_cast<float>(area.getHeight() - 150));
-        g.drawText(juce::String(bar + 1), x + 5, 124, 32, 18, juce::Justification::centredLeft);
+        g.drawVerticalLine(static_cast<float>(x), 148.0f,
+                           static_cast<float>(area.getHeight() - 150));
+        g.drawText(juce::String(bar + 1), x + 5, 124, 32, 18,
+                   juce::Justification::centredLeft);
     }
 
     g.setColour(juce::Colour(text));
     g.setFont(13.0f);
-    g.drawText("MIXER  ·  Prototype overview", 20, area.getHeight() - 140, 320, 24,
+    g.drawText("MIXER  ·  Audio engine connected",
+               20, area.getHeight() - 140, 320, 24,
                juce::Justification::centredLeft);
-    g.setColour(juce::Colour(muted));
-    g.setFont(12.0f);
-    g.drawText("Audio engine not connected yet", 20, area.getHeight() - 108, 300, 22,
-               juce::Justification::centredLeft);
-
-    g.setColour(juce::Colour(accent));
-    g.fillRoundedRectangle(350.0f, static_cast<float>(area.getHeight() - 113), 34.0f, 50.0f, 4.0f);
-    g.setColour(juce::Colour(muted));
-    g.drawRoundedRectangle(394.0f, static_cast<float>(area.getHeight() - 113), 34.0f, 50.0f, 4.0f, 1.0f);
 }
 
 void MainComponent::resized()
 {
     auto area = getLocalBounds();
-    titleLabel.setBounds(20, 10, 300, 38);
 
+    titleLabel.setBounds(20, 10, 300, 38);
     playButton.setBounds(345, 72, 42, 34);
     stopButton.setBounds(391, 72, 42, 34);
     recordButton.setBounds(437, 72, 42, 34);
-    timeLabel.setBounds(500, 70, 180, 38);
+    importButton.setBounds(530, 72, 76, 34);
+    timeLabel.setBounds(620, 70, 180, 38);
     tempoLabel.setBounds(area.getWidth() - 205, 72, 185, 34);
     addTrackButton.setBounds(20, 126, 112, 30);
+
     trackViewport.setBounds(0, 158, 230, area.getHeight() - 308);
-    trackContent.setSize(230, juce::jmax(1, trackLabels.size() * 64));
+    refreshTrackArea();
 }
 
 void MainComponent::addTrack()
@@ -118,12 +155,46 @@ void MainComponent::addTrack()
     label->setJustificationType(juce::Justification::centredLeft);
     trackContent.addAndMakeVisible(label);
     refreshTrackArea();
-    resized();
-    repaint();
 }
 
 void MainComponent::refreshTrackArea()
 {
+    const int height = juce::jmax(1, trackLabels.size() * 64);
+    trackContent.setSize(230, height);
+
     for (int i = 0; i < trackLabels.size(); ++i)
         trackLabels[i]->setBounds(8, i * 64 + 4, 210, 54);
+}
+
+void MainComponent::importAudio()
+{
+    chooser = std::make_unique<juce::FileChooser>(
+        "Importer un fichier audio",
+        juce::File{},
+        formatManager.getWildcardForAllFormats());
+
+    auto flags = juce::FileBrowserComponent::openMode
+               | juce::FileBrowserComponent::canSelectFiles;
+
+    chooser->launchAsync(flags, [this](const juce::FileChooser& fc)
+    {
+        const auto file = fc.getResult();
+        if (! file.existsAsFile())
+            return;
+
+        std::unique_ptr<juce::AudioFormatReader> reader(
+            formatManager.createReaderFor(file));
+
+        if (reader != nullptr)
+        {
+            auto* source = new juce::AudioFormatReaderSource(reader.release(), true);
+            transportSource.setSource(source,
+                                      0,
+                                      nullptr,
+                                      reader->sampleRate);
+            transportSource.setPosition(0.0);
+            timeLabel.setText("Imported: " + file.getFileName(),
+                              juce::dontSendNotification);
+        }
+    });
 }

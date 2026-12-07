@@ -1,25 +1,27 @@
 # DOC ART STUDIO PRO
 
-A macOS-first digital audio workstation project. This first milestone establishes a native JUCE application shell and an original dark studio workspace; it is not yet a full audio engine or a Cubase/Studio One replacement.
+Prototype macOS de station de travail audio, développé en C++20 avec JUCE.
 
-## Current prototype
+## Fonctionnalités du prototype
 
-- Native macOS application window built with C++20 and JUCE 8.
-- Original dark interface with a transport bar, arrangement grid, track headers, and mixer overview.
-- Play/stop, record-arm, tempo, and add-track controls are visual prototype interactions. Audio recording, playback, MIDI, plug-ins, and project persistence are not implemented yet.
+- Interface native sombre inspirée des DAW modernes, sans copier une interface existante.
+- Transport : lecture, arrêt, bouclage, enregistrement armé.
+- Timeline avec barres temporelles.
+- Pistes audio ajoutables.
+- Import WAV/AIFF en préparation.
+- Export projet JSON en préparation.
 
-## Build on macOS
+## Prérequis macOS
 
-Requirements: Xcode Command Line Tools, CMake 3.22+, and Git. CMake fetches JUCE 8.0.6 on the first configure, so an internet connection is required.
+- macOS 11 ou plus récent
+- Xcode Command Line Tools
+- CMake 3.22 ou plus récent
+- Connexion internet pour récupérer JUCE lors du premier build
+
+## Compilation
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 open build/DOC\ ART\ STUDIO\ PRO.app
 ```
-
-JUCE is incorporated as an external dependency; review JUCE's current licensing terms before distributing or using the application commercially.
-
-## Direction
-
-The product will take workflow inspiration from modern DAWs while developing its own name, visual design, and implementation. Planned milestones include real audio-device setup, project save/load, audio import and playback, editing, then recording and mixing.
